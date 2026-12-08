@@ -13736,6 +13736,7 @@ variant	metal2vulkan::error::RuntimeDriverDefect::OcclusionCountPerColorOutput	O
 variant	metal2vulkan::error::RuntimeDriverDefect::PipelineCacheDataCompiledAtLoad	PipelineCacheDataCompiledAtLoad
 variant	metal2vulkan::error::RuntimeDriverDefect::PushedBufferSizesUnset	PushedBufferSizesUnset
 variant	metal2vulkan::error::RuntimeDriverDefect::PushedDescriptorsStaleAfterPipelineBinds	PushedDescriptorsStaleAfterPipelineBinds
+variant	metal2vulkan::error::RuntimeDriverDefect::PushedSetsLoseImmutableSamplers	PushedSetsLoseImmutableSamplers
 variant	metal2vulkan::error::RuntimeDriverDefect::ReadsCommandBuffersAfterTheirSignal	ReadsCommandBuffersAfterTheirSignal
 variant	metal2vulkan::error::RuntimeDriverDefect::SetLayoutSupportUnderstated	SetLayoutSupportUnderstated
 variant	metal2vulkan::error::RuntimeDriverDefect::TenBitCodesReadAsWords	TenBitCodesReadAsWords

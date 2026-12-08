@@ -377,7 +377,8 @@ pub(super) struct DeviceShared {
     pub(super) mesh_draws: Option<MeshDraws>,
     /// `vkCmdPushDescriptorSet`, from Vulkan 1.4 or `VK_KHR_push_descriptor`
     /// (`binding::push_set`); none where the driver has
-    /// `RuntimeDriverDefect::PushedBufferSizesUnset`.
+    /// `RuntimeDriverDefect::PushedBufferSizesUnset` or
+    /// `RuntimeDriverDefect::PushedSetsLoseImmutableSamplers`.
     pub(super) push_descriptor: Option<vk::PFN_vkCmdPushDescriptorSetKHR>,
     /// A draw after a pipeline bind pushes at least one of set 0's descriptors, the first where
     /// none changed (`render/bound.rs`), where the driver has
@@ -1583,15 +1584,20 @@ impl Device {
         } else {
             None
         };
+        let defects = crate::driver_defects::of(&description);
         // None where the driver's pushed sets lose their buffers' sizes
-        // (`RuntimeDriverDefect::PushedBufferSizesUnset`): every draw and dispatch binds set 0
-        // there, as on a device without the command.
-        let pushes_whole_sets = !crate::driver_defects::of(&description)
-            .contains(&metal2vulkan::error::RuntimeDriverDefect::PushedBufferSizesUnset);
+        // (`RuntimeDriverDefect::PushedBufferSizesUnset`) or their immutable samplers
+        // (`RuntimeDriverDefect::PushedSetsLoseImmutableSamplers`): every draw and dispatch binds
+        // set 0 there, as on a device without the command.
+        let pushes_whole_sets = !defects
+            .contains(&metal2vulkan::error::RuntimeDriverDefect::PushedBufferSizesUnset)
+            && !defects.contains(
+                &metal2vulkan::error::RuntimeDriverDefect::PushedSetsLoseImmutableSamplers,
+            );
         // At least one write of set 0 pushed after each pipeline bind where the driver's pushed
         // descriptors go stale across one
         // (`RuntimeDriverDefect::PushedDescriptorsStaleAfterPipelineBinds`).
-        let pushes_after_pipeline_binds = crate::driver_defects::of(&description).contains(
+        let pushes_after_pipeline_binds = defects.contains(
             &metal2vulkan::error::RuntimeDriverDefect::PushedDescriptorsStaleAfterPipelineBinds,
         );
         // SAFETY: as above; the loader serves `vkGetDeviceProcAddr` once the word is put back.

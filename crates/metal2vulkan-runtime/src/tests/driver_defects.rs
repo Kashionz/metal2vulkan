@@ -24,6 +24,7 @@ const DESTROYS: RuntimeDriverDefect = RuntimeDriverDefect::DestroyedAddressBuffe
 const PUSHES: RuntimeDriverDefect = RuntimeDriverDefect::PushedBufferSizesUnset;
 const STALE_PUSHES: RuntimeDriverDefect =
     RuntimeDriverDefect::PushedDescriptorsStaleAfterPipelineBinds;
+const PUSHED_SAMPLERS: RuntimeDriverDefect = RuntimeDriverDefect::PushedSetsLoseImmutableSamplers;
 const BAKED_SAMPLERS: RuntimeDriverDefect = RuntimeDriverDefect::ImmutableSamplersLostAfterCopies;
 const SET_SUPPORT: RuntimeDriverDefect = RuntimeDriverDefect::SetLayoutSupportUnderstated;
 const PART_VIEWS: RuntimeDriverDefect = RuntimeDriverDefect::LazilyAllocatedSubresourceViews;
@@ -48,8 +49,8 @@ const ALIASED_BLITS: RuntimeDriverDefect = RuntimeDriverDefect::AliasedImportBli
 /// Vulkan states and the blits through two imports of the same host pages a barrier does not
 /// order; lavapipe the
 /// colour copies, the depth/stencil resolve of the first layer and level, the explicit plane's
-/// rows past its height, the baked samplers lost after a copy and the 10-bit codes its Y′CbCr
-/// conversion reads as words;
+/// rows past its height, the immutable samplers its pushed sets lose, the baked samplers lost
+/// after a copy and the 10-bit codes its Y′CbCr conversion reads as words;
 /// RADV the multisampled copies that convert float NaNs, the 10-bit codes its Y′CbCr conversion
 /// reads as words, and the implicit
 /// preprocessing after an execution set on every GPU but the 780M (Phoenix's and Hawk Point's),
@@ -95,7 +96,14 @@ fn the_committed_profiles_drivers_have_their_defects() {
                 ]
             }
             Some(DriverId::MESA_LLVMPIPE) => {
-                vec![COPIES, RESOLVES, PAST_HEIGHT, BAKED_SAMPLERS, TEN_BIT_WORDS]
+                vec![
+                    COPIES,
+                    RESOLVES,
+                    PAST_HEIGHT,
+                    PUSHED_SAMPLERS,
+                    BAKED_SAMPLERS,
+                    TEN_BIT_WORDS,
+                ]
             }
             // The 780M, under Phoenix's `deviceID` and Hawk Point's.
             Some(DriverId::MESA_RADV) if matches!(desc.device_id, 0x15bf | 0x1900) => {

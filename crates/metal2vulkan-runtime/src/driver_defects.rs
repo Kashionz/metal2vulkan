@@ -324,6 +324,24 @@ pub(super) struct Affected {
 ///   Nothing is refused: the first draw after each pipeline bind pushes at least one write, those
 ///   that changed or else set 0's first (`render/bound.rs`).
 ///
+/// `PushedSetsLoseImmutableSamplers`:
+/// - Mesa's lavapipe (`MESA_LLVMPIPE`): `handle_push_descriptor_set` (and
+///   `handle_push_descriptor_set_with_template`) in `lvp_execute.c` makes the pushed set from the
+///   push's set layout, whose immutable samplers `lvp_descriptor_set_create` writes, and then
+///   copies over it the set last bound at that index (`memcpy` of the smaller of the two sets'
+///   sizes), whatever that set's layout. After a set of another layout, the baked samplers hold
+///   that set's bytes, and the push's writes leave them so (`lvp_UpdateDescriptorSets` writes no
+///   immutable sampler). A draw that samples through one reads another descriptor's words as its
+///   sampler: an iOS 27 guest's first boot on reims-vgpu (vphone-linux, WSL2) read an image's
+///   `img_stride` (0x29700) as the sampler's `sampler_index`, and llvmpipe's rasterizer thread
+///   called a null sample function (`call *0x100(%rax)`, SIGSEGV) within 5 to 7 minutes of every
+///   boot; binding set 0 instead, the same boot ran 18 minutes under gdb, and to its home screen
+///   without it, with no fault. Read in 26.2.4's source and in main's of 2026-12-08, and met on
+///   26.2.4: known broken through 26.2.4. Nothing is refused: the device takes
+///   no push command there (`device/mod.rs`), and every draw and dispatch binds set 0 from its
+///   command buffer's pools, whose sets hold their layouts' immutable samplers from their
+///   making.
+///
 /// `ImmutableSamplersLostAfterCopies`:
 /// - Mesa's lavapipe (`MESA_LLVMPIPE`): a compute dispatch recorded after a copy in the same
 ///   `VkCommandBuffer` samples a combined image sampler binding whose pipeline layout bakes an
@@ -624,6 +642,11 @@ pub(super) const AFFECTED: &[Affected] = &[
     Affected {
         defect: RuntimeDriverDefect::PushedDescriptorsStaleAfterPipelineBinds,
         driver: DriverId::INTEL_OPEN_SOURCE_MESA,
+        clean: &[],
+    },
+    Affected {
+        defect: RuntimeDriverDefect::PushedSetsLoseImmutableSamplers,
+        driver: DriverId::MESA_LLVMPIPE,
         clean: &[],
     },
     Affected {

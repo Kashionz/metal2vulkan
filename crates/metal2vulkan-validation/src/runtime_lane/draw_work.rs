@@ -1215,12 +1215,16 @@ fn make(device: &Device, scene: &Scene, pipelines: &[RenderPipelineState], textu
 
 /// Whether `device` pushes set 0: Vulkan 1.4 or `VK_KHR_push_descriptor` (the instance's Vulkan
 /// 1.2 leaves `VK_KHR_push_descriptor` alone), whose `maxPushDescriptors` the lanes' set 0 fits,
-/// on a driver whose pushed sets keep their buffers' sizes
-/// (`RuntimeDriverDefect::PushedBufferSizesUnset`, MoltenVK's: set 0 is bound there).
+/// on a driver whose pushed sets keep their buffers' sizes and their immutable samplers
+/// (`RuntimeDriverDefect::PushedBufferSizesUnset`, MoltenVK's, and
+/// `RuntimeDriverDefect::PushedSetsLoseImmutableSamplers`, lavapipe's: set 0 is bound there).
 pub(super) fn pushes(device: &Device) -> bool {
-    let unset = metal2vulkan::error::RuntimeDriverDefect::PushedBufferSizesUnset;
+    use metal2vulkan::error::RuntimeDriverDefect;
+    let defects = &device.properties().driver_defects;
     let profile = device.compile_device().profile();
-    profile.descriptors().push_descriptor && !device.properties().driver_defects.contains(&unset)
+    profile.descriptors().push_descriptor
+        && !defects.contains(&RuntimeDriverDefect::PushedBufferSizesUnset)
+        && !defects.contains(&RuntimeDriverDefect::PushedSetsLoseImmutableSamplers)
 }
 
 /// Run `test` on the device twice: as it is, and with `VK_KHR_push_descriptor` withheld, so a

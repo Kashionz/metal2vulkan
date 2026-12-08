@@ -1002,6 +1002,13 @@ pub enum RuntimeDriverDefect {
     /// constants at fixed offsets. Nothing is refused: the first draw after each pipeline bind
     /// there pushes at least one of set 0's descriptors, those that changed or else the first.
     PushedDescriptorsStaleAfterPipelineBinds,
+    /// A set pushed (`vkCmdPushDescriptorSet`) under a layout that bakes immutable samplers into
+    /// its bindings starts as a copy of the set last bound at its index, whatever that set's
+    /// layout, and no write of the push restores a baked sampler: after a set of another layout,
+    /// a draw or dispatch that samples through one reads that set's bytes as its sampler, and the
+    /// device can fault. Nothing is refused: the runtime binds set 0 there, as on a device without
+    /// the push command.
+    PushedSetsLoseImmutableSamplers,
     /// A compute dispatch recorded after a copy in the same `VkCommandBuffer` samples a binding
     /// its pipeline layout bakes an immutable sampler into (a constexpr sampler's) as Repeat, not
     /// with the baked sampler's modes. Nothing is refused: an encoder's dispatch of a variant
