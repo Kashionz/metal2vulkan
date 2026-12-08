@@ -20,14 +20,14 @@
 //!   texture names its own image. A command that writes the texture through the shadow and
 //!   another way is refused as `shadow.rs` refuses it for an image's shadow.
 //! - **Not served.** A texture made resident for a function reading handles (the device's heap
-//!   sets bind its own image), a sparse texture, a heap's, and a pair the copies cannot serve stay
-//!   `NotImplemented(UndeclaredTextureUsage)`.
+//!   sets bind its own image), a sparse texture, a heap's (but for an attachment read, below), and
+//!   a pair the copies cannot serve stay `NotImplemented(UndeclaredTextureUsage)`.
 //! - **Announced** once per device as `undeclared-usage-shadow` (performance), at a shadow's first
 //!   binding beyond the texture's usage.
 //! - **Attachment reads.** A draw's sampled slot binding of a texture that presents a color
-//!   attachment its render pass instance renders takes the shadow too, whatever its usage
-//!   (`texture/attached_reads.rs`), and announces nothing: a texture whose shadow is not served
-//!   binds its own image there, as before.
+//!   attachment its render pass instance renders takes the shadow too, whatever its usage, a
+//!   heap's texture included (`texture/attached_reads.rs`), and announces nothing: a texture whose
+//!   shadow is not served binds its own image there, as before.
 //! - **YCbCr writes**. A 4:4:4 two-plane YCbCr texture whose writes Metal stores into its planes
 //!   (`metal::format::ycbcr_writes_stored`), whose image has both shader usages, holds its write
 //!   shadow here instead (`texture/ycbcr_image.rs`, `shadow.rs`): every storage binding of it
@@ -148,7 +148,7 @@ impl Texture {
         if !attached || storage {
             return Ok(None);
         }
-        match self.usage_shadow(call) {
+        match self.usage_shadow_for(call, true) {
             Ok(shadow) => Ok(Some(shadow)),
             Err(Error::NotImplemented(_) | Error::Unsupported(_)) => Ok(None),
             Err(error) => Err(error),
@@ -196,7 +196,7 @@ impl Texture {
     /// served or could not be made: the binding then binds as it would, and answers for the
     /// failure.
     pub(crate) fn attached_shadow_copies(&self, call: &'static str) -> Option<Arc<ShadowCopies>> {
-        (self.usage_shadow(call).ok()).map(|shadow| Arc::clone(&shadow.copies))
+        (self.usage_shadow_for(call, true).ok()).map(|shadow| Arc::clone(&shadow.copies))
     }
 
     /// The copies of the texture's shadow, where a binding made it.
@@ -208,6 +208,30 @@ impl Texture {
     /// shadow made counts among its device's (`DeviceShared::usage_shadows_made`), which a kept
     /// list of resident textures' shadows is listed again at (`shadow::ResidentShadows`).
     fn usage_shadow(&self, call: &'static str) -> Result<Arc<UsageShadow>, Error> {
+        self.usage_shadow_for(call, false)
+    }
+
+    /// [`usage_shadow`](Self::usage_shadow), `heap_ok` where the shadow serves a draw's sampled
+    /// read of a color attachment of its own render pass instance (`texture/attached_reads.rs`).
+    ///
+    /// There a heap's texture takes a shadow too. Elsewhere one is refused it because its image
+    /// aliases the heap's other resources, and a write through another alias changes the truth
+    /// unseen. An attachment read's copy is taken in full at each encoder's first copy and after
+    /// the instances that wrote the attachment (`render/shadows.rs`), so it holds the texels as
+    /// the pass begins, but for a write through another alias within the same encoder. Without
+    /// it the draw samples the image its pass renders to, which Vulkan leaves undefined, and the
+    /// runtime announces the read in place.
+    fn usage_shadow_for(
+        &self,
+        call: &'static str,
+        heap_ok: bool,
+    ) -> Result<Arc<UsageShadow>, Error> {
+        // A heap's texture whose attachment read made a shadow keeps it from every other binding,
+        // which refuses it as `new_usage_shadow` does (a YCbCr write shadow is its own).
+        let heap = matches!(self.storage(), Storage::Image(image) if matches!(image.owner, Owner::Heap(_)));
+        if heap && !heap_ok && !ycbcr_writes_stored(self.0.record.pixel_format) {
+            return Err(refused());
+        }
         if let Some(shadow) = self.0.usage_shadow.get() {
             return Ok(Arc::clone(shadow));
         }
@@ -226,7 +250,7 @@ impl Texture {
                     announced: AtomicBool::new(false),
                 }
             }
-            false => self.new_usage_shadow(call)?,
+            false => self.new_usage_shadow(call, heap_ok)?,
         };
         let shadow = Arc::new(shadow);
         if self.0.usage_shadow.set(Arc::clone(&shadow)).is_err() {
@@ -238,7 +262,7 @@ impl Texture {
     }
 
     /// A new shadow of the texture (the module docs).
-    fn new_usage_shadow(&self, call: &'static str) -> Result<UsageShadow, Error> {
+    fn new_usage_shadow(&self, call: &'static str, heap_ok: bool) -> Result<UsageShadow, Error> {
         self.check_plane_copied()?;
         let device = self.device();
         let record = &self.0.record.bound();
@@ -256,6 +280,7 @@ impl Texture {
                 let base = match &image.owner {
                     Owner::ViewShadow(shadow) => &shadow.base,
                     Owner::Runtime { .. } | Owner::Caller(_) | Owner::HeapUnaliased(_) => image,
+                    Owner::Heap(_) if heap_ok => image,
                     Owner::Buffer { .. }
                     | Owner::Sparse(_)
                     | Owner::Heap(_)
